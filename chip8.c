@@ -12,14 +12,13 @@
 #define IMM_ADDR(BYTE1, BYTE2) (((uint16_t) LOW_NIBBLE(BYTE1)) << 8) + BYTE2
 
 // display contents of screen
-void print_screen(uint8_t screen[][SCREEN_WIDTH / 8]) {
+void print_screen(uint8_t screen[][SCREEN_WIDTH]) {
     for (int r = 0; r < SCREEN_HEIGHT; ++r) {
-        for(int c = 0; c < SCREEN_WIDTH / 8; ++c) {
-            printf("%02x ", screen[r][c]);
+        for(int c = 0; c < SCREEN_WIDTH; ++c) {
+            putchar(screen[r][c] ? '1' : '0');
         }
         printf("\n");
     }
-
 }
 
 int main(int argc, char* argv[]) {
@@ -38,7 +37,7 @@ int main(int argc, char* argv[]) {
     uint8_t regs[16];
     uint16_t pc = PROG_START;
     uint16_t index_reg;
-    uint8_t screen[SCREEN_HEIGHT][SCREEN_WIDTH / 8] = {0};
+    uint8_t screen[SCREEN_HEIGHT][SCREEN_WIDTH] = {0};
 
     char* lineptr = NULL;
     size_t n;
@@ -102,41 +101,38 @@ int main(int argc, char* argv[]) {
                 // ram[index_reg] = 0xff;
                 // ram[index_reg+1] = 0xff;
                 // nib = 2;
-                // regs[reg_x] = 61;
-                // regs[reg_y] = 1;
+                // regs[reg_x] = 5;
+                // regs[reg_y] = 31;
 
                 bool flipped_bit = false;
+                int x_coord = regs[reg_x];
 
-                // get row and col in screen array
-                uint8_t x_coord = regs[reg_x];
-                uint8_t col = x_coord >> 3;
                 // account for wrap around
-                uint8_t row = regs[reg_y] + (col >> 3);
-                col &= 0b00000111;
-                uint8_t height = nib;
-                uint8_t misalignment = x_coord & 0b00000111;
-                if (misalignment) {
-                    // sprite straddles two columns
-                    for (uint16_t i = index_reg; i < index_reg + height; ++i) {
-                        // draw left part of sprite
-                        uint8_t sprite_left = ram[i] >> misalignment;
-                        flipped_bit |= screen[row][col] & sprite_left;
-                        screen[row][col] ^= sprite_left;
-                        // draw right part of sprite, if on screen
-                        if (col < 7) {
-                            uint8_t sprite_right = ram[i] << (8 - misalignment);
-                            flipped_bit |= screen[row][col + 1] & sprite_right;
-                            screen[row][col + 1] ^= sprite_right;
+                int row = regs[reg_y] + (x_coord >> 6);
+                x_coord &= 0b00111111;
+
+                int height = nib;
+                if (row + height > SCREEN_HEIGHT) {
+                    height = SCREEN_HEIGHT - row;
+                }
+                int width = 8;
+                if (x_coord + width > SCREEN_WIDTH) {
+                    width = SCREEN_WIDTH - x_coord;
+                }
+
+                uint8_t sprite_row;
+                uint8_t mask;
+                for (uint16_t i = index_reg; i < index_reg + height; ++i) {
+                    sprite_row = ram[i];
+                    mask = 0b10000000;
+                    for (uint8_t col = x_coord; col < x_coord + width; ++col) {
+                        if (sprite_row & mask) {
+                            flipped_bit |= 1;
+                            screen[row][col] ^= 1;
                         }
-                        row++;
+                        mask >>= 1;
                     }
-                } else {
-                    // sprite is aligned with screen col
-                    for (uint16_t i = index_reg; i < index_reg + height; ++i) {
-                        flipped_bit |= screen[row][col] & ram[i];
-                        screen[row][col] ^= ram[i];
-                        row++;
-                    }
+                    ++row;
                 }
 
                 // TODO update display
