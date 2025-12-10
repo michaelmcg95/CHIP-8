@@ -57,20 +57,6 @@ int main() {
     }
     SDL_UpdateTexture(texture, &rect, (void*) pixels, 20 * 4);
 
-    // // Lock texture for writing
-    // uint32_t* pixels;
-    // int pitch;
-    // if (SDL_LockTexture(texture, NULL, (void*) &pixels, &pitch) < 0) {
-    //     error("Error locking texture");
-    // }
-
-    // for (int r = 0; r < 20; ++r) {
-    //     for (int c = 0; c < 20; ++c) {
-    //         pixels[pitch / 4 * r + c] = 0x00BB5500;
-    //     }
-    // }
-
-    // SDL_UnlockTexture(texture);
     SDL_RenderCopy(renderer, texture, NULL, NULL);
     SDL_RenderPresent(renderer);
 

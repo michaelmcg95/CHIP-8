@@ -97,25 +97,32 @@ int main(int argc, char* argv[]) {
                 break;
             case 0xD:
                 // draw sprite
-                // index_reg = 0x40;
-                // ram[index_reg] = 0xff;
-                // ram[index_reg+1] = 0xff;
-                // nib = 2;
-                // regs[reg_x] = 5;
-                // regs[reg_y] = 31;
+                index_reg = 0x40;
+                ram[index_reg] = 0xff;
+                ram[index_reg+1] = 0xff;
+                nib = 2;
+                regs[reg_x] = 65;
+                regs[reg_y] = 31;
 
                 bool flipped_bit = false;
-                int x_coord = regs[reg_x];
+                uint8_t x_coord = regs[reg_x];
 
                 // account for wrap around
-                int row = regs[reg_y] + (x_coord >> 6);
+                uint8_t row = regs[reg_y] + (x_coord >> 6);
                 x_coord &= 0b00111111;
 
-                int height = nib;
+                uint8_t height = nib;
+
+                // check if sprite is offscreen
+                if (row >= SCREEN_HEIGHT) {
+                    break;
+                }
+
+                // truncate if part of sprite is offscreen
                 if (row + height > SCREEN_HEIGHT) {
                     height = SCREEN_HEIGHT - row;
                 }
-                int width = 8;
+                uint8_t width = 8;
                 if (x_coord + width > SCREEN_WIDTH) {
                     width = SCREEN_WIDTH - x_coord;
                 }
