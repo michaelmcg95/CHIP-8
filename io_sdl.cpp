@@ -32,7 +32,7 @@ void IO_SDL::clear_screen() {
 }
 
 // Draw the sprite loacted at addr
-void IO_SDL::put_sprite(uint8_t screen[][VIRT_SCREEN_WIDTH], int x, int y, int w, int h) {
+void IO_SDL::put_sprite(const uint8_t* virt_screen, int x, int y, int w, int h) {
     SDL_Rect rect;
     rect.x = x;
     rect.y = y;
@@ -40,19 +40,23 @@ void IO_SDL::put_sprite(uint8_t screen[][VIRT_SCREEN_WIDTH], int x, int y, int w
     rect.h = h;
 
     // create pixel data for the sprite
-    uint32_t* pixels = new uint32_t[w * h];
+    uint32_t pixels[MAX_SPRITE_SIZE];
     uint32_t* dest = pixels;
-    for (int r = y; r < y + h; ++r) {
-        for (int c = x; c < x + w; ++c, ++dest) {
-            *dest = screen[r][c] ? PIXEL_COLOR : 0x00000000;
+    const uint8_t* src = virt_screen + y * VIRT_SCREEN_WIDTH + x;
+    uint8_t to_next_row = VIRT_SCREEN_WIDTH - w;
+    for (int r = 0; r < h; ++r) {
+        for (int c = 0; c < w; ++c) {
+            *dest = *src ? PIXEL_COLOR : 0x00000000;
+            ++src;
+            ++dest;
         }
+        src += to_next_row;
     }
 
     // copy sprite to display
     SDL_UpdateTexture(texture, &rect, (void*) pixels, w * 4);
     SDL_RenderCopy(renderer, texture, NULL, NULL);
     SDL_RenderPresent(renderer);
-    delete [] pixels;
 }
 
 int IO_SDL::get_chip8_key() {
@@ -61,12 +65,11 @@ int IO_SDL::get_chip8_key() {
 
 // int main() {
 //     IO_SDL io = IO_SDL();
-//     uint8_t screen[VIRT_SCREEN_HEIGHT][VIRT_SCREEN_WIDTH];
-//     screen[1][1] = 1;
-//     screen[1][2] = 0;
-//     screen[2][1] = 0;
-//     screen[2][2] = 1;
-
+//     uint8_t screen[VIRT_SCREEN_HEIGHT * VIRT_SCREEN_WIDTH];
+//     screen[1 * VIRT_SCREEN_WIDTH + 1] = 1;
+//     screen[1 * VIRT_SCREEN_WIDTH + 2] = 0;
+//     screen[2 * VIRT_SCREEN_WIDTH + 1] = 0;
+//     screen[2 * VIRT_SCREEN_WIDTH + 2] = 1;
 //     io.put_sprite(screen, 1, 1, 2, 2);
 //     return 0;
 // }

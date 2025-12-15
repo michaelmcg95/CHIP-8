@@ -13,7 +13,7 @@ class IO_SDL {
         ~IO_SDL();
         void wait(int delay);
         void clear_screen();
-        void put_sprite(uint8_t screen[][VIRT_SCREEN_WIDTH], int x, int y, int w, int h);
+        void put_sprite(const uint8_t* screen, int x, int y, int w, int h);
         int get_chip8_key();
     private:
         SDL_Window* win;

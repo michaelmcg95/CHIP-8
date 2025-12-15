@@ -6,39 +6,33 @@
 #define LOW_NIBBLE(x) (x) & 0x0F
 #define IMM_ADDR(BYTE1, BYTE2) (((uint16_t) LOW_NIBBLE(BYTE1)) << 8) + BYTE2
 
-// display contents of screen
-// void print_screen(uint8_t screen[][VIRT_SCREEN_WIDTH]) {
-//     for (int r = 0; r < VIRT_SCREEN_HEIGHT; ++r) {
-//         for(int c = 0; c < VIRT_SCREEN_WIDTH; ++c) {
-//             std::cout << (screen[r][c] ? '1' : '0');
-//         }
-//         std::cout << std::endl;
-//     }
-// }
-
 int main(int argc, char* argv[]) {
     if (argc < 2) {
         std::cerr << "Usage: " << argv[0] << " FILENAME\n";
         return 1;
     }
+
+    // TODO load from binary file
+    
+
     std::ifstream prog_file(argv[1]);
     if (! prog_file.is_open()) {
         std::cerr << "Error opening " << argv[1] << std::endl;
         return 1;
     }
 
-    // initialize hardware
+    // initialize "hardware"
     uint8_t ram[2048];
     uint8_t regs[16];
     uint16_t pc = PROG_START;
     uint16_t index_reg;
-    uint8_t screen[VIRT_SCREEN_HEIGHT][VIRT_SCREEN_WIDTH] = {0};
+    uint8_t screen[VIRT_SCREEN_HEIGHT * VIRT_SCREEN_WIDTH] = {0};
 
     uint16_t instr;
     std::string line;
     // load the program
     std::cout.fill('0');
-    // TODO load from binary file
+
     for (int i = PROG_START; ! getline(prog_file, line).eof();) {
         instr = (uint16_t) stoi(line, nullptr, 16);
         // use big endian format
@@ -51,9 +45,9 @@ int main(int argc, char* argv[]) {
     }
     prog_file.close();
 
-    uint8_t width, height, row, x_coord, y_coord;
+    uint8_t width, height, x_coord, y_coord;
     bool flipped_bit;
-    bool wait_next_frame = false;
+    // bool wait_next_frame = false;
 
     IO_SDL io = IO_SDL();
 
@@ -77,7 +71,6 @@ int main(int argc, char* argv[]) {
                     // clear screen
                     memset(screen, 0, sizeof(screen));
                     io.clear_screen();
-                    // print_screen(screen);
                     break;
                 }
             case 1:
@@ -101,11 +94,11 @@ int main(int argc, char* argv[]) {
 
                 // test data
                 index_reg = 0x40;
-                ram[index_reg] = 0xb5;
+                ram[index_reg] = 0xff;
                 ram[index_reg+1] = 0x99;
                 nib = 2;
-                regs[reg_x] = 2;
-                regs[reg_y] = 2;
+                regs[reg_x] = 57;
+                regs[reg_y] = 1;
 
                 flipped_bit = false;
                 x_coord = regs[reg_x];
@@ -130,25 +123,32 @@ int main(int argc, char* argv[]) {
                     width = VIRT_SCREEN_WIDTH - x_coord;
                 }
 
-                uint8_t sprite_row;
-                uint8_t mask;
-                row = y_coord;
-                for (uint16_t i = index_reg; i < index_reg + height; ++i) {
-                    sprite_row = ram[i];
-                    mask = 0b10000000;
-                    for (uint8_t col = x_coord; col < x_coord + width; ++col) {
+                uint8_t sprite_row, to_next_row;
+                uint8_t *screen_ptr, *sprite_ptr;
+                
+                to_next_row = VIRT_SCREEN_WIDTH - width;
+                screen_ptr = screen + y_coord * VIRT_SCREEN_WIDTH + x_coord;
+                sprite_ptr = ram + index_reg;
+                // XOR sprite to screen
+                for (int row = 0; row < height; ++row) {
+                    sprite_row = *sprite_ptr;
+                    uint8_t mask = 0b10000000;
+                    for (int col = 0; col < width; ++col) {
                         if (sprite_row & mask) {
                             flipped_bit |= 1;
-                            screen[row][col] ^= 1;
+                            *screen_ptr ^= 1;
                         }
+                        ++screen_ptr;
                         mask >>= 1;
+
                     }
-                    ++row;
+                    screen_ptr += to_next_row;
+                    ++sprite_ptr;
                 }
 
                 io.put_sprite(screen, x_coord, y_coord, width, height);
-                // print_screen(screen);
                 break;
+
             default:
                 // unrecognized instruction
                 std::cerr << "unknown instruction " << (int) instr_byte1 << (int) instr_byte2;
