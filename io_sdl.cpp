@@ -1,0 +1,72 @@
+#include "io_sdl.h"
+
+// Constructor
+IO_SDL::IO_SDL() {
+    // Start SDL
+    SDL_Init(SDL_INIT_VIDEO);
+
+    // Create window
+    win = SDL_CreateWindow("CHIP-8 VM", SDL_WINDOWPOS_UNDEFINED,
+        SDL_WINDOWPOS_UNDEFINED, REAL_SCREEN_WIDTH, REAL_SCREEN_HEIGHT, 0);
+    
+    // Create rendering context
+    renderer = SDL_CreateRenderer(win, -1, 0);
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, SDL_ALPHA_OPAQUE);
+
+    // Create texture for VM screen
+    texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
+        SDL_TEXTUREACCESS_STREAMING, VIRT_SCREEN_WIDTH, VIRT_SCREEN_HEIGHT);
+}
+
+IO_SDL::~IO_SDL() {
+    SDL_Quit();
+}
+
+void IO_SDL::wait(int delay) {
+
+}
+
+void IO_SDL::clear_screen() {
+    SDL_RenderClear(renderer);
+    SDL_RenderPresent(renderer);
+}
+
+// Draw the sprite loacted at addr
+void IO_SDL::put_sprite(uint8_t screen[][VIRT_SCREEN_WIDTH], int x, int y, int w, int h) {
+    SDL_Rect rect;
+    rect.x = x;
+    rect.y = y;
+    rect.w = w;
+    rect.h = h;
+
+    // create pixel data for the sprite
+    uint32_t* pixels = new uint32_t[w * h];
+    uint32_t* dest = pixels;
+    for (int r = y; r < y + h; ++r) {
+        for (int c = x; c < x + w; ++c, ++dest) {
+            *dest = screen[r][c] ? PIXEL_COLOR : 0x00000000;
+        }
+    }
+
+    // copy sprite to display
+    SDL_UpdateTexture(texture, &rect, (void*) pixels, w * 4);
+    SDL_RenderCopy(renderer, texture, NULL, NULL);
+    SDL_RenderPresent(renderer);
+    delete [] pixels;
+}
+
+int IO_SDL::get_chip8_key() {
+    return 0;
+}
+
+// int main() {
+//     IO_SDL io = IO_SDL();
+//     uint8_t screen[VIRT_SCREEN_HEIGHT][VIRT_SCREEN_WIDTH];
+//     screen[1][1] = 1;
+//     screen[1][2] = 0;
+//     screen[2][1] = 0;
+//     screen[2][2] = 1;
+
+//     io.put_sprite(screen, 1, 1, 2, 2);
+//     return 0;
+// }

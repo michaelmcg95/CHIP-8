@@ -3,7 +3,9 @@
 #include <SDL2/SDL.h>
 
 #define SCREEN_RES_X 640
-#define SCREEN_RES_Y 480
+#define SCREEN_RES_Y 320
+#define TEXTURE_WIDTH 64
+#define TEXTURE_HEIGHT 32
 
 void error(const char* s) {
     fprintf(stderr, "%s: %s\n", s, SDL_GetError());
@@ -37,7 +39,7 @@ int main() {
 
     // Create texture for rendering context
     texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
-        SDL_TEXTUREACCESS_STREAMING, SCREEN_RES_X, SCREEN_RES_Y);
+        SDL_TEXTUREACCESS_STREAMING, TEXTURE_WIDTH, TEXTURE_HEIGHT);
     if (texture == NULL) {
         error("Error creating texture");
     }
