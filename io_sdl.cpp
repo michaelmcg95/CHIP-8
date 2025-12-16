@@ -2,6 +2,7 @@
 
 // Constructor
 IO_SDL::IO_SDL() {
+    user_quit = false;
     // Start SDL
     SDL_Init(SDL_INIT_VIDEO);
 
@@ -22,8 +23,28 @@ IO_SDL::~IO_SDL() {
     SDL_Quit();
 }
 
-void IO_SDL::wait(int delay) {
+void IO_SDL::wait(uint32_t delay) {
+    SDL_Delay(delay);
+}
 
+// check if for request to quit program
+bool IO_SDL::get_user_quit() {
+    return user_quit;
+}
+
+// check event queue
+void IO_SDL::handle_events() {
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) {
+        if (event.type == SDL_QUIT) {
+            user_quit = true;
+        }
+    }
+}
+
+// get millisec since SDL_Init called
+uint32_t IO_SDL::get_timestamp() {
+    return SDL_GetTicks();
 }
 
 void IO_SDL::clear_screen() {

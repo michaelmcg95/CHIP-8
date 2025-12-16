@@ -12,47 +12,65 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    // TODO load from binary file
-    
-
-    std::ifstream prog_file(argv[1]);
-    if (! prog_file.is_open()) {
-        std::cerr << "Error opening " << argv[1] << std::endl;
-        return 1;
-    }
-
     // initialize "hardware"
     uint8_t ram[2048];
     uint8_t regs[16];
     uint16_t pc = PROG_START;
     uint16_t index_reg;
     uint8_t screen[VIRT_SCREEN_HEIGHT * VIRT_SCREEN_WIDTH] = {0};
+    uint8_t delay_timer = 0;
+    uint8_t sound_timer = 0;
 
-    uint16_t instr;
-    std::string line;
-    // load the program
-    std::cout.fill('0');
-
-    for (int i = PROG_START; ! getline(prog_file, line).eof();) {
-        instr = (uint16_t) stoi(line, nullptr, 16);
-        // use big endian format
-        ram[i] = instr >> 8;
-        // std::cout << std::setw(2) << std::hex << (int) ram[i]  << ' ';
-        ++i;
-        ram[i] = instr & 0x00FF;
-        // std::cout << std::setw(2) << (int) ram[i] << std::endl;
-        ++i;
+    // load from binary file
+    std::ifstream prog_file(argv[1], std::ios::binary | std::ios::in);
+    if (! prog_file.is_open()) {
+        std::cerr << "Error opening " << argv[1] << std::endl;
+        return 1;
+    }
+    prog_file.seekg(0, std::ios::end);
+    int prog_len = static_cast<int>(prog_file.tellg());
+    prog_file.seekg(0);
+    prog_file.read(reinterpret_cast<char*>(ram + PROG_START), prog_len);
+    if (prog_file.fail()) {
+        std::cerr << "Error reading file\n";
+        return 1;
     }
     prog_file.close();
 
+    std::cout.fill('0');
     uint8_t width, height, x_coord, y_coord;
     bool flipped_bit;
-    // bool wait_next_frame = false;
+    bool wait_next_frame = false;
+    bool running = true;
 
+    // initialize IO module
     IO_SDL io = IO_SDL();
 
+    uint32_t next_frame_timestamp = io.get_timestamp() + MS_PER_FRAME;
+    uint32_t curr_timestamp;
+
     // run the program
-    for (;;) {
+    while (running) {
+        curr_timestamp = io.get_timestamp();
+        // limit screen updates to once per frame
+        if (wait_next_frame && curr_timestamp < next_frame_timestamp) {
+            wait_next_frame = false;
+            io.wait(next_frame_timestamp - curr_timestamp);
+        }
+
+        // handle events and decrement timers once per frame
+        if (curr_timestamp >= next_frame_timestamp) {
+            next_frame_timestamp = curr_timestamp + MS_PER_FRAME;
+            if (delay_timer > 0) {
+                --delay_timer;
+            }
+            if (sound_timer > 0) {
+                --sound_timer;
+            }
+            io.handle_events();
+            running = ! io.get_user_quit();
+        }
+
         // decode the instruction
         uint8_t instr_byte1 = ram[pc++];
         uint8_t instr_byte2 = ram[pc++];
@@ -62,8 +80,8 @@ int main(int argc, char* argv[]) {
         uint8_t nib =  LOW_NIBBLE(instr_byte2);
         // uint8_t imm_num = instr_byte2;
         uint16_t imm_addr = IMM_ADDR(instr_byte1, instr_byte2);
-        std::cout << std::hex << std::setw(2) << (int) instr_byte1 
-                  << std::setw(2) <<(int) instr_byte2 << std::endl;
+        // std::cout << std::hex << std::setw(2) << (int) instr_byte1 
+        //           << std::setw(2) <<(int) instr_byte2 << std::endl;
         // execute the instruction
         switch (opcode) {
             case 0:
@@ -71,6 +89,7 @@ int main(int argc, char* argv[]) {
                     // clear screen
                     memset(screen, 0, sizeof(screen));
                     io.clear_screen();
+                    wait_next_frame = true;
                     break;
                 }
             case 1:
@@ -91,15 +110,6 @@ int main(int argc, char* argv[]) {
                 break;
             case 0xD:
                 // draw sprite
-
-                // test data
-                index_reg = 0x40;
-                ram[index_reg] = 0xff;
-                ram[index_reg+1] = 0x99;
-                nib = 2;
-                regs[reg_x] = 57;
-                regs[reg_y] = 1;
-
                 flipped_bit = false;
                 x_coord = regs[reg_x];
 
@@ -147,6 +157,7 @@ int main(int argc, char* argv[]) {
                 }
 
                 io.put_sprite(screen, x_coord, y_coord, width, height);
+                wait_next_frame = true;
                 break;
 
             default:
