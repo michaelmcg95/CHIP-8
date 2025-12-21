@@ -1,11 +1,6 @@
 #include "chip8.h"
 #include "io_sdl.h"
 
-#define PROG_START  0x200
-#define HIGH_NIBBLE(x) ((x) & 0xF0) >> 4
-#define LOW_NIBBLE(x) (x) & 0x0F
-#define IMM_ADDR(BYTE1, BYTE2) (((uint16_t) LOW_NIBBLE(BYTE1)) << 8) + BYTE2
-
 int main(int argc, char* argv[]) {
     if (argc < 2) {
         std::cerr << "Usage: " << argv[0] << " FILENAME\n";
@@ -38,8 +33,7 @@ int main(int argc, char* argv[]) {
     prog_file.close();
 
     std::cout.fill('0');
-    uint8_t width, height, x_coord, y_coord;
-    bool flipped_bit;
+    uint8_t width, height, x_coord, y_coord, flipped_bit;
     bool wait_next_frame = false;
     bool running = true;
 
@@ -110,7 +104,7 @@ int main(int argc, char* argv[]) {
                 break;
             case 0xD:
                 // draw sprite
-                flipped_bit = false;
+                flipped_bit = 0;
                 x_coord = regs[reg_x];
 
                 // account for wrap around
@@ -133,13 +127,13 @@ int main(int argc, char* argv[]) {
                     width = VIRT_SCREEN_WIDTH - x_coord;
                 }
 
+                // XOR sprite to screen
                 uint8_t sprite_row, to_next_row;
                 uint8_t *screen_ptr, *sprite_ptr;
-                
                 to_next_row = VIRT_SCREEN_WIDTH - width;
                 screen_ptr = screen + y_coord * VIRT_SCREEN_WIDTH + x_coord;
                 sprite_ptr = ram + index_reg;
-                // XOR sprite to screen
+
                 for (int row = 0; row < height; ++row) {
                     sprite_row = *sprite_ptr;
                     uint8_t mask = 0b10000000;
@@ -157,6 +151,7 @@ int main(int argc, char* argv[]) {
                 }
 
                 io.put_sprite(screen, x_coord, y_coord, width, height);
+                regs[0xF] = flipped_bit;
                 wait_next_frame = true;
                 break;
 
