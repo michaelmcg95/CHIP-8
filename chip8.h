@@ -11,6 +11,7 @@
 #define VIRT_SCREEN_WIDTH 64
 #define VIRT_SCREEN_HEIGHT 32
 #define MAX_SPRITE_SIZE 15 * 8
+#define RAM_SIZE 2048
 #define PROG_START  0x200
 #define HIGH_NIBBLE(x) ((x) & 0xF0) >> 4
 #define LOW_NIBBLE(x) (x) & 0x0F

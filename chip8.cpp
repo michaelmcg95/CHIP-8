@@ -8,7 +8,7 @@ int main(int argc, char* argv[]) {
     }
 
     // initialize "hardware"
-    uint8_t ram[2048];
+    uint8_t ram[RAM_SIZE];
     uint8_t regs[16];
     uint16_t pc = PROG_START;
     uint16_t index_reg;
