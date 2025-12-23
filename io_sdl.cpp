@@ -1,5 +1,34 @@
 #include "io_sdl.h"
 
+std::map<SDL_Scancode, uint8_t> chip8_keymap {
+    {SDL_SCANCODE_A, 0xA},
+    {SDL_SCANCODE_B, 0xB},
+    {SDL_SCANCODE_C, 0xC},
+    {SDL_SCANCODE_D, 0xD},
+    {SDL_SCANCODE_E, 0xE},
+    {SDL_SCANCODE_F, 0xF},
+    {SDL_SCANCODE_0, 0x0},
+    {SDL_SCANCODE_1, 0x1},
+    {SDL_SCANCODE_2, 0x2},
+    {SDL_SCANCODE_3, 0x3},
+    {SDL_SCANCODE_4, 0x4},
+    {SDL_SCANCODE_5, 0x5},
+    {SDL_SCANCODE_6, 0x6},
+    {SDL_SCANCODE_7, 0x7},
+    {SDL_SCANCODE_8, 0x8},
+    {SDL_SCANCODE_9, 0x9},
+    {SDL_SCANCODE_KP_0, 0x0},
+    {SDL_SCANCODE_KP_1, 0x1},
+    {SDL_SCANCODE_KP_2, 0x2},
+    {SDL_SCANCODE_KP_3, 0x3},
+    {SDL_SCANCODE_KP_4, 0x4},
+    {SDL_SCANCODE_KP_5, 0x5},
+    {SDL_SCANCODE_KP_6, 0x6},
+    {SDL_SCANCODE_KP_7, 0x7},
+    {SDL_SCANCODE_KP_8, 0x8},
+    {SDL_SCANCODE_KP_9, 0x9},
+};
+
 // Constructor
 IO_SDL::IO_SDL() {
     user_quit = false;
@@ -35,9 +64,22 @@ bool IO_SDL::get_user_quit() {
 // check event queue
 void IO_SDL::handle_events() {
     SDL_Event event;
+    SDL_Scancode keycode;
+
     while (SDL_PollEvent(&event)) {
         if (event.type == SDL_QUIT) {
             user_quit = true;
+        }
+        if (event.type == SDL_KEYDOWN) {
+            // keyboard event
+            keycode = event.key.keysym.scancode;
+
+            // check if chip8 key
+            if (chip8_keymap.find(keycode) != chip8_keymap.end()) {
+                chip8_keybuffer.push_back(chip8_keymap[keycode]);
+            } else {
+                // TODO: emulator key
+            }
         }
     }
 }
@@ -80,8 +122,14 @@ void IO_SDL::put_sprite(const uint8_t* virt_screen, int x, int y, int w, int h) 
     SDL_RenderPresent(renderer);
 }
 
-int IO_SDL::get_chip8_key() {
-    return 0;
+// get chip-8 key from buffer
+uint8_t IO_SDL::get_chip8_key() {
+    if (chip8_keybuffer.empty()) {
+        return NO_KEY_READY;
+    }
+    uint8_t key = chip8_keybuffer.front();
+    chip8_keybuffer.pop_front();
+    return key;
 }
 
 // int main() {
