@@ -49,6 +49,23 @@ uint8_t get_register(char* reg) {
     throw Assembler_Error("Invalid register");
 }
 
+// read immediate number from token
+// TODO this accepts 5five as a valid number
+int get_imm_val(char* token) {
+    int num;
+    char c;
+
+    // try to read base 10 int
+    if (sscanf(token, "%d%c", &num, &c) == 1) {
+        return num;
+    }
+    // try to read base 16 int
+    if (sscanf(token, "%x%c", &num, &c) == 1) {
+        return num;
+    }
+    throw Assembler_Error("Invalid immediate number");
+}
+
 // check that input has enough tokens
 void require_tokens(int num_tokens, int num_tokens_required) {
     if (num_tokens < num_tokens_required) {
@@ -87,6 +104,7 @@ bool is_valid_identifier(char* ident) {
     return true;
 }
 
+//TODO this doesn't work for paths with . or ..
 std::string get_outfile_name(char* infile_name) {
     // same name as input asm file, but change extension to ".ch8"
     std::string filename(infile_name);
@@ -122,6 +140,7 @@ public:
     }
 
     // save offset to write address when label is resolved
+    // TODO save the line for error msg if label not found
     void save_pending_address(const char* label) {
         Pending_Addr pending_addr;
         pending_addr.offset = next_ind;
@@ -153,7 +172,7 @@ public:
         for (const Pending_Addr &pending_addr : pending_addresses) {
             try {
                 address = labels.at(pending_addr.label);
-            } catch (std::out_of_range) {
+            } catch (std::out_of_range &) {
                 throw std::out_of_range("Label not found: " + pending_addr.label);
             }
 
@@ -166,9 +185,9 @@ class Assembler {
 private:
     char* filename;
     char* line;
+    int line_num;
     std::string linecopy;
     FILE* asmfile;
-    int line_num;
     Bin_Data bin_data;
 
 public:
@@ -189,8 +208,11 @@ public:
         return std::to_string(line_num) + ": " + linecopy;
     }
 
+    // convert instruction to chip-8 VM code
     void assemble_instruction(const std::vector<char*> &tokens) {
         uint8_t instr[2];
+        uint8_t imm_val, src_reg, dest_reg;
+        uint16_t imm_addr;
         int num_tokens = tokens.size();
         char* dest = NULL;
         char* src = NULL;
@@ -205,81 +227,116 @@ public:
             // 00E0 clear screen
             instr[0] = 0x00;
             instr[1] = 0xE0;
+        } else if (strcmp(operation, "ret") == 0) {
+            // 00EE return from subroutine call
+            instr[0] = 0x00;
+            instr[1] = 0xEE;
+        } else if (strcmp(operation, "call") == 0) {
+            // 2NNN call subroutine
+            require_tokens(num_tokens, 2);
+            char* sub_addr = dest;
+            imm_addr = 0;
+            if (is_valid_identifier(sub_addr)) {
+                // address is label
+                bin_data.save_pending_address(sub_addr);
+            } else {         
+                // immediate address
+                imm_addr = get_imm_val(sub_addr);
+            }
+            instr[0] = 0x20;
+            copy_addr(instr, imm_addr);
         } else if (strcmp(operation, "jump") == 0) {
             // 1NNN jump
             require_tokens(num_tokens, 2);
             char* jump_target = dest;
-            uint16_t imm_addr = 0;
+            imm_addr = 0;
             if (is_valid_identifier(jump_target)) {
                 // jump target is label
                 bin_data.save_pending_address(jump_target);
-            } else {
+            } else {         
                 // jump target is immediate address
-                // TODO validate address
-                imm_addr = strtol(jump_target, NULL, 16);
+                imm_addr = get_imm_val(jump_target);
             }
             instr[0] = 0x10;
             copy_addr(instr, imm_addr);
-            // std::cout << std::hex << jump_target << " "  << imm_addr << "  " << "jump instr: " << (int) instr[0] << " " << (int) instr[1] << std::endl;
+        } else if (strcmp(operation, "se") == 0) {
+            // skip if equal
+            dest_reg = get_register(dest);
+            if (is_register(src)) {
+                // 5XY0 second operand is register
+                instr[0] = 0x50 | dest_reg;
+                instr[1] = (get_register(src) << 4) | 0x00;
+            } else {
+                // 3XNN second operand is immediate
+                instr[0] = 0x30 | dest_reg;
+                instr[1] = get_imm_val(src);
+            }
+        } else if (strcmp(operation, "sne") == 0) {
+            // skip if not equal
+            dest_reg = get_register(dest);
+            if (is_register(src)) {
+                // 9XY0 second operand is register
+                instr[0] = 0x90 | dest_reg;
+                instr[1] = (get_register(src) << 4) | 0x00;
+            } else {
+                // 4XNN second operand is immediate
+                instr[0] = 0x40 | dest_reg;
+                instr[1] = get_imm_val(src);
+            }
+
         } else if (strcmp(operation, "set") == 0) {
             require_tokens(num_tokens, 3);
             if (strcmp(dest, "i") == 0) {
                 // ANNN set index register
-                uint16_t imm_addr = 0;
+                imm_addr = 0;
                 if (is_valid_identifier(src)) {
                     // source is label
                     bin_data.save_pending_address(src);
                 } else {
-                    // TODO validate address
                     // source is immediate address
-                    imm_addr = strtol(src, NULL, 16);
+                    imm_addr = get_imm_val(src);
                 }
-
                 instr[0] = 0xA0;
                 copy_addr(instr, imm_addr);
-                // std::cout << std::hex << src << " "  << imm_addr << "  " << "set i instr: " << (int) instr[0] << " " << (int) instr[1] << std::endl;
             } else {
                 // 6XNN set register VX to NN
-                uint8_t reg = get_register(dest);
-                // TODO detect base of number
-                // TODO validate number
-                int imm_val = strtol(src, NULL, 16);
-                instr[0] = 0x60 | reg;
+                dest_reg = get_register(dest);
+                imm_val = get_imm_val(src);
+                instr[0] = 0x60 | dest_reg;
                 instr[1] = imm_val;
-
-                // std::cout << "set reg " << (int) reg << " to " << imm_val << std::endl;
             }
         }  else if (strcmp(operation, "add") == 0) {
-            int imm_val;
             require_tokens(num_tokens, 3);
-            uint8_t dest_reg = get_register(dest);
+            dest_reg = get_register(dest);
             // determine if second operand is reg or immediate
             if (is_register(src)) {
                 // 8XY4 add reg Y to reg X
-                uint8_t src_reg = get_register(src);
+                src_reg = get_register(src);
                 instr[0] = 0x80 | dest_reg;
                 instr[1] = 0x04 | (src_reg << 4);
-                // std::cout << "add V" << (int) dest_reg << ", V"  << (int) src_reg <<std::endl;
             } else {
                 // 7XNN add NN to reg X
-                std::stringstream ss{std::string(src)};
-                ss << std::hex;
-                ss >> imm_val;
-                if (ss.fail()) {
-                    throw Assembler_Error("invalid number " + std::to_string(imm_val));
-                }
-                // TODO detect base of number
+                imm_val = get_imm_val(src);
                 instr[0] = 0x70 | dest_reg;
                 instr[1] = imm_val;
             }
         } else if (strcmp(operation, "getkey") == 0) {
             require_tokens(num_tokens, 2);
-            uint8_t dest_reg = get_register(dest);
+            dest_reg = get_register(dest);
             instr[0] = 0xF0 | dest_reg;
             instr[1] = 0x0A;
+        } else if (strcmp(operation, "putsprite") == 0) {
+            require_tokens(num_tokens, 4);
+            uint8_t x, y, n;
+            x = get_register(tokens[1]);
+            y = get_register(tokens[2]);
+            n = get_imm_val(tokens[3]) & 0x0F;
+            instr[0] = 0xD0 | x;
+            instr[1] = (y << 4) | n;
         } else {
             throw Assembler_Error("Unrecognized instruction");
         }
+        // write instruction to program
         bin_data.copy_bytes(instr, 2);
     }
 
@@ -288,7 +345,6 @@ public:
         char* token = NULL;
         char* comment_begin = NULL;
         size_t n;
-        uint8_t instr[2];
         asmfile = fopen(filename, "r");
         if (asmfile == NULL) {
             throw std::invalid_argument("cannot open " + std::string(filename));

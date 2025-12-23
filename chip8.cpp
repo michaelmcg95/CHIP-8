@@ -1,6 +1,13 @@
 #include "chip8.h"
 #include "io_sdl.h"
 
+void unknown_instruction(uint8_t instr_byte1, uint8_t instr_byte2) {
+    std::cerr.fill(0);
+    std::cerr << std::hex << "unknown instruction " << std::setw(2)
+        << (int) instr_byte1 << std::setw(2) << (int) instr_byte2;
+    exit(1);
+}
+
 int main(int argc, char* argv[]) {
     if (argc < 2) {
         std::cerr << "Usage: " << argv[0] << " FILENAME\n";
@@ -10,6 +17,8 @@ int main(int argc, char* argv[]) {
     // initialize "hardware"
     uint8_t ram[RAM_SIZE];
     uint8_t regs[16];
+    uint8_t stack_index = 0;
+    uint16_t call_stack[CALL_STACK_SIZE];
     uint16_t pc = PROG_START;
     uint16_t index_reg;
     uint8_t screen[VIRT_SCREEN_HEIGHT * VIRT_SCREEN_WIDTH] = {0};
@@ -32,7 +41,7 @@ int main(int argc, char* argv[]) {
     }
     prog_file.close();
 
-    std::cout.fill('0');
+
     uint8_t width, height, x_coord, y_coord, flipped_bit, key;
     bool wait_next_frame = false;
     bool running = true;
@@ -72,7 +81,6 @@ int main(int argc, char* argv[]) {
         uint8_t reg_x = LOW_NIBBLE(instr_byte1);
         uint8_t reg_y = HIGH_NIBBLE(instr_byte2);
         uint8_t nib =  LOW_NIBBLE(instr_byte2);
-        // uint8_t imm_num = instr_byte2;
         uint16_t imm_addr = IMM_ADDR(instr_byte1, instr_byte2);
         // std::cout << std::hex << std::setw(2) << (int) instr_byte1 
         //           << std::setw(2) <<(int) instr_byte2 << std::endl;
@@ -80,30 +88,66 @@ int main(int argc, char* argv[]) {
         switch (high_nib) {
         case 0:
             if (instr_byte2 == 0xE0) {
-                // clear screen
+                // clear screen 00E0
                 memset(screen, 0, sizeof(screen));
                 io.clear_screen();
                 wait_next_frame = true;
-                break;
+            } else if (instr_byte2 == 0xEE) {
+                // return from subroutine call 00EE
+                --stack_index;
+                pc = call_stack[stack_index];
+            } else {
+                unknown_instruction(instr_byte1, instr_byte2);
             }
+            break;
         case 1:
-            // jump
+            // jump 1NNN
             pc = imm_addr;
             break;
+        case 2:
+            // call subroutine 2NNN
+            call_stack[stack_index] = pc;
+            ++stack_index;
+            pc = imm_addr;
+            break;
+        case 3:
+            // skip if equal 3XNN
+            if (regs[reg_x] == instr_byte2) {
+                pc += 2;
+            }
+            break;
+        case 4:
+            // skip if not equal 4XNN
+            if (regs[reg_x] != instr_byte2) {
+                pc += 2;
+            }
+            break;
+        case 5:
+            // skip if equal 5XY0
+            if (regs[reg_x] == regs[reg_y]) {
+                pc += 2;
+            }
+            break;
         case 6:
-            // set register
+            // set register 6XNN
             regs[reg_x] = instr_byte2;
             break;
         case 7:
-            // add to register
+            // add to register 7XNN
             regs[reg_x] += instr_byte2;
             break;
+        case 9:
+            // skip if not equal 9XY0
+            if (regs[reg_x] != regs[reg_y]) {
+                pc += 2;
+            }
+            break;
         case 0xA:
-            // set index register
+            // set index register ANNN
             index_reg = imm_addr;
             break;
         case 0xD:
-            // draw sprite
+            // draw sprite DXYN
             flipped_bit = 0;
             x_coord = regs[reg_x];
 
@@ -158,6 +202,7 @@ int main(int argc, char* argv[]) {
         case 0xF:
             switch (instr_byte2) {
             case 0x0A:
+                // getkey FX0A
                 key = io.get_chip8_key();
                 if (key == NO_KEY_READY) {
                     // repeat instruction until key is pressed
@@ -168,13 +213,12 @@ int main(int argc, char* argv[]) {
                 }
                 break;
             default:
-                std::cerr << "unknown instruction " << (int) instr_byte1 << (int) instr_byte2;
+                unknown_instruction(instr_byte1, instr_byte2);
             }
             break;
 
         default:
-            // unrecognized instruction
-            std::cerr << "unknown instruction " << (int) instr_byte1 << (int) instr_byte2;
+            unknown_instruction(instr_byte1, instr_byte2);
         }
     }
 

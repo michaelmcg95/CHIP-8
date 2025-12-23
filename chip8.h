@@ -17,3 +17,4 @@
 #define LOW_NIBBLE(x) (x) & 0x0F
 #define IMM_ADDR(BYTE1, BYTE2) (((uint16_t) LOW_NIBBLE(BYTE1)) << 8) + BYTE2
 #define NO_KEY_READY 255
+#define CALL_STACK_SIZE 64

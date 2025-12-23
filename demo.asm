@@ -1,15 +1,15 @@
-getkey v5
-clrscr; this is a ; a comment
-yo:
-_aiden:
-add v3 v7
-add v6, 0xAC
-set v2, 22
-jaxen:
-    jump _aiden
+    set v0, 0
+    set v1, 0
+    set i, sprite1
+    set v9, 1
+    se v9, v0
+    set i, sprite2
+    putsprite v0, v1, 2
+loop:
+    getkey v5
+    jump loop
 
-byte 0xde 0xad
-
-set i, jaxen
-jump _aiden
-
+sprite1:
+    byte 0xFF, 0x99
+sprite2:
+    byte 0xF0, 0x0F    
