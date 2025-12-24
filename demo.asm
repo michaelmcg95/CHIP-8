@@ -1,3 +1,11 @@
+    set v0, 0xFF
+    shr v0
+    set v0, 0xFF
+    shl v0
+
+    set v0, 1
+
+
     set v0, 0
     set v1, 0
     set i, sprite1

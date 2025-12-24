@@ -4,7 +4,7 @@
 void unknown_instruction(uint8_t instr_byte1, uint8_t instr_byte2) {
     std::cerr.fill(0);
     std::cerr << std::hex << "unknown instruction " << std::setw(2)
-        << (int) instr_byte1 << std::setw(2) << (int) instr_byte2;
+        << (int) instr_byte1 << std::setw(2) << (int) instr_byte2 << std::endl;
     exit(1);
 }
 
@@ -88,12 +88,12 @@ int main(int argc, char* argv[]) {
         switch (high_nib) {
         case 0:
             if (instr_byte2 == 0xE0) {
-                // clear screen 00E0
+                // 00E0 clear screen
                 memset(screen, 0, sizeof(screen));
                 io.clear_screen();
                 wait_next_frame = true;
             } else if (instr_byte2 == 0xEE) {
-                // return from subroutine call 00EE
+                // 00EE: return from subroutine call
                 --stack_index;
                 pc = call_stack[stack_index];
             } else {
@@ -101,53 +101,95 @@ int main(int argc, char* argv[]) {
             }
             break;
         case 1:
-            // jump 1NNN
+            // 1NNN: jump 
             pc = imm_addr;
             break;
         case 2:
-            // call subroutine 2NNN
+            // 2NNN: call subroutine
             call_stack[stack_index] = pc;
             ++stack_index;
             pc = imm_addr;
             break;
         case 3:
-            // skip if equal 3XNN
+            // 3XNN: skip if equal
             if (regs[reg_x] == instr_byte2) {
                 pc += 2;
             }
             break;
         case 4:
-            // skip if not equal 4XNN
+            // 4XNN: skip if not equal
             if (regs[reg_x] != instr_byte2) {
                 pc += 2;
             }
             break;
         case 5:
-            // skip if equal 5XY0
+            // 5XY0: skip if equal
             if (regs[reg_x] == regs[reg_y]) {
                 pc += 2;
             }
             break;
         case 6:
-            // set register 6XNN
+            // 6XNN: set register
             regs[reg_x] = instr_byte2;
             break;
         case 7:
-            // add to register 7XNN
+            // 7XNN: add to register
             regs[reg_x] += instr_byte2;
             break;
+        case 8:
+            if (nib == 0) {
+                // 8XY0: set register 
+                regs[reg_x] = regs[reg_y];
+            } else if (nib == 1) {
+                // 8XY1: bitwise OR
+                regs[reg_x] |= regs[reg_y];
+            } else if (nib == 2) {
+                // 8XY2: bitwise AND
+                regs[reg_x] &= regs[reg_y];
+            } else if (nib == 3) {
+                // 8XY3: bitwise XOR
+                regs[reg_x] ^= regs[reg_y];
+            } else if (nib == 4) {
+                // 8XY4: add VX and VY
+                uint16_t sum = regs[reg_x] + regs[reg_y];
+                regs[reg_x] = sum & 0xFF;
+                // set flag register if overflow
+                if (sum & 0x100) {
+                    regs[0x0F] = 1;
+                }
+            } else if (nib == 5) {
+                // 8XY5: subtract VY from VX
+                regs[0x0F] = regs[reg_x] > regs[reg_y] ? 1 : 0;
+                regs[reg_x] -= regs[reg_y];
+            } else if (nib == 7) {
+                // 8XY7: set VX = VY - VX
+                regs[0x0F] = regs[reg_y] > regs[reg_x] ? 1 : 0;
+                regs[reg_x] = regs[reg_y] - regs[reg_x];
+            } else if (nib == 6) {
+                // 8XY6: shift right
+                // TODO customize implementation
+                regs[0x0F] = regs[reg_x] & 1;
+                regs[reg_x] >>= 1;
+            } else if (nib == 0x0E) {
+                // 8XYE: shift left
+                regs[0x0F] = regs[reg_x] & 0b10000000 ? 1 : 0;
+                regs[reg_x] <<= 1;
+            } else {
+                unknown_instruction(instr_byte1, instr_byte2);
+            }
+            break;
         case 9:
-            // skip if not equal 9XY0
+            // 9XY0: skip if not equal
             if (regs[reg_x] != regs[reg_y]) {
                 pc += 2;
             }
             break;
         case 0xA:
-            // set index register ANNN
+            // ANNN: set index register
             index_reg = imm_addr;
             break;
         case 0xD:
-            // draw sprite DXYN
+            // DXYN: draw sprite
             flipped_bit = 0;
             x_coord = regs[reg_x];
 
@@ -202,7 +244,7 @@ int main(int argc, char* argv[]) {
         case 0xF:
             switch (instr_byte2) {
             case 0x0A:
-                // getkey FX0A
+                // FX0A: getkey
                 key = io.get_chip8_key();
                 if (key == NO_KEY_READY) {
                     // repeat instruction until key is pressed

@@ -66,13 +66,6 @@ int get_imm_val(char* token) {
     throw Assembler_Error("Invalid immediate number");
 }
 
-// check that input has enough tokens
-void require_tokens(int num_tokens, int num_tokens_required) {
-    if (num_tokens < num_tokens_required) {
-        throw Assembler_Error("Missing operand");
-    }
-}
-
 // tokenize input line
 std::vector<char*> tokenize(char* line) {
     std::vector<char*> tokens;
@@ -189,6 +182,8 @@ private:
     std::string linecopy;
     FILE* asmfile;
     Bin_Data bin_data;
+    std::vector<char*> tokens;
+    uint8_t instr[2];
 
 public:
     Assembler()
@@ -204,19 +199,38 @@ public:
         }
     }
 
+    // check that input has enough tokens
+    void require_tokens(int num_tokens_required) {
+        int num_tokens = tokens.size();
+        if (num_tokens < num_tokens_required) {
+            throw Assembler_Error("Missing operand");
+        } else if (num_tokens > num_tokens_required) {
+            throw Assembler_Error("Too many operands");
+        }
+    }
+
+    // insert X and Y register numbers into instruction
+    void insert_regs(uint8_t byte1, uint8_t byte2) {
+        require_tokens(3);
+        uint8_t reg_x = get_register(tokens[1]);
+        uint8_t reg_y = get_register(tokens[2]);
+        instr[0] = byte1 | reg_x;
+        instr[1] = byte2 | (reg_y << 4);
+    }
+
     std::string get_error_line() {
         return std::to_string(line_num) + ": " + linecopy;
     }
 
     // convert instruction to chip-8 VM code
-    void assemble_instruction(const std::vector<char*> &tokens) {
-        uint8_t instr[2];
-        uint8_t imm_val, src_reg, dest_reg;
+    void assemble_instruction() {
+        uint8_t imm_val, dest_reg;
         uint16_t imm_addr;
         int num_tokens = tokens.size();
         char* dest = NULL;
         char* src = NULL;
         char* operation = tokens[0];
+        char dummy_token[] = "v0";
         if (num_tokens > 1) {
             dest = tokens[1];
         }
@@ -233,7 +247,7 @@ public:
             instr[1] = 0xEE;
         } else if (strcmp(operation, "call") == 0) {
             // 2NNN call subroutine
-            require_tokens(num_tokens, 2);
+            require_tokens(2);
             char* sub_addr = dest;
             imm_addr = 0;
             if (is_valid_identifier(sub_addr)) {
@@ -247,7 +261,7 @@ public:
             copy_addr(instr, imm_addr);
         } else if (strcmp(operation, "jump") == 0) {
             // 1NNN jump
-            require_tokens(num_tokens, 2);
+            require_tokens(2);
             char* jump_target = dest;
             imm_addr = 0;
             if (is_valid_identifier(jump_target)) {
@@ -264,8 +278,7 @@ public:
             dest_reg = get_register(dest);
             if (is_register(src)) {
                 // 5XY0 second operand is register
-                instr[0] = 0x50 | dest_reg;
-                instr[1] = (get_register(src) << 4) | 0x00;
+                insert_regs(0x50, 0x00);
             } else {
                 // 3XNN second operand is immediate
                 instr[0] = 0x30 | dest_reg;
@@ -285,7 +298,7 @@ public:
             }
 
         } else if (strcmp(operation, "set") == 0) {
-            require_tokens(num_tokens, 3);
+            require_tokens(3);
             if (strcmp(dest, "i") == 0) {
                 // ANNN set index register
                 imm_addr = 0;
@@ -298,35 +311,61 @@ public:
                 }
                 instr[0] = 0xA0;
                 copy_addr(instr, imm_addr);
+            }else if (is_register(src)) {
+                // 8XY0 set VX to VY
+                insert_regs(0x80, 0x00);
             } else {
                 // 6XNN set register VX to NN
-                dest_reg = get_register(dest);
-                imm_val = get_imm_val(src);
-                instr[0] = 0x60 | dest_reg;
-                instr[1] = imm_val;
+                instr[0] = 0x60 | get_register(dest);
+                instr[1] = get_imm_val(src);
             }
-        }  else if (strcmp(operation, "add") == 0) {
-            require_tokens(num_tokens, 3);
+        } else if (strcmp(operation, "sub") == 0) {
+            // 8XY5 subtract VY from VX
+            insert_regs(0x80, 0x05);
+        } else if (strcmp(operation, "subn") == 0) {
+            // 8XY7 set VX =  VY - VX (subtract and negate)
+            insert_regs(0x80, 0x07);
+        } else if (strcmp(operation, "add") == 0) {
+            require_tokens(3);
             dest_reg = get_register(dest);
             // determine if second operand is reg or immediate
             if (is_register(src)) {
                 // 8XY4 add reg Y to reg X
-                src_reg = get_register(src);
-                instr[0] = 0x80 | dest_reg;
-                instr[1] = 0x04 | (src_reg << 4);
+                insert_regs(0x80, 0x04);
             } else {
                 // 7XNN add NN to reg X
                 imm_val = get_imm_val(src);
                 instr[0] = 0x70 | dest_reg;
                 instr[1] = imm_val;
             }
+        } else if (strcmp(operation, "or") == 0) {
+            // 8XY1 bitwise OR
+            insert_regs(0x80, 0x01);
+        } else if (strcmp(operation, "and") == 0) {
+            // 8XY2 bitwise AND
+            insert_regs(0x80, 0x02);
+        } else if (strcmp(operation, "xor") == 0) {
+            // 8XY3 bitwise xor
+            insert_regs(0x80, 0x03);
+        } else if (strcmp(operation, "shr") == 0) {
+            // 8XY6 shift right
+            if (num_tokens == 2) {
+                tokens.push_back(dummy_token);
+            }
+            insert_regs(0x80, 0x06);
+        } else if (strcmp(operation, "shl") == 0) {
+            // 8XYE shift left
+            if (num_tokens == 2) {
+                tokens.push_back(dummy_token);
+            }
+            insert_regs(0x80, 0x0E);
         } else if (strcmp(operation, "getkey") == 0) {
-            require_tokens(num_tokens, 2);
+            require_tokens(2);
             dest_reg = get_register(dest);
             instr[0] = 0xF0 | dest_reg;
             instr[1] = 0x0A;
         } else if (strcmp(operation, "putsprite") == 0) {
-            require_tokens(num_tokens, 4);
+            require_tokens(4);
             uint8_t x, y, n;
             x = get_register(tokens[1]);
             y = get_register(tokens[2]);
@@ -361,7 +400,7 @@ public:
             // save copy of line for error messages
             linecopy = std::string(line);
 
-            std::vector<char*> tokens = tokenize(line);
+            tokens = tokenize(line);
             num_tokens = tokens.size();
 
             // skip blank lines
@@ -389,7 +428,7 @@ public:
                 bin_data.copy_bytes(bytes, num_bytes);
                 delete [] bytes;
             } else {
-                assemble_instruction(tokens);
+                assemble_instruction();
             }
         }
         bin_data.resolve_labels();
