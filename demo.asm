@@ -1,21 +1,18 @@
-    set v0, 0xFF
-    shr v0
-    set v0, 0xFF
-    shl v0
-
-    set v0, 1
-
-
     set v0, 0
     set v1, 0
     set i, sprite1
-    set v9, 1
-    se v9, v0
-    set i, sprite2
+    set vA, A
+begin:
+    clrscr
+    skipnk vA
+    jump draw
+    jump begin
+draw:
+
     putsprite v0, v1, 2
-loop:
-    getkey v5
-    jump loop
+wait:
+    getkey vD
+    jump wait
 
 sprite1:
     byte 0xFF, 0x99

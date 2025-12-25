@@ -6,6 +6,8 @@
 #include <string>
 #include <iomanip>
 #include <cstring>
+#include <cstdlib>
+#include <ctime>
 
 #define MS_PER_FRAME 17
 #define VIRT_SCREEN_WIDTH 64

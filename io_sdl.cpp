@@ -30,7 +30,9 @@ std::map<SDL_Scancode, uint8_t> chip8_keymap {
 };
 
 // Constructor
-IO_SDL::IO_SDL() {
+IO_SDL::IO_SDL()
+: keydown{false}
+{
     user_quit = false;
     // Start SDL
     SDL_Init(SDL_INIT_VIDEO);
@@ -70,18 +72,38 @@ void IO_SDL::handle_events() {
         if (event.type == SDL_QUIT) {
             user_quit = true;
         }
-        if (event.type == SDL_KEYDOWN) {
+        if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) {
             // keyboard event
             keycode = event.key.keysym.scancode;
 
             // check if chip8 key
             if (chip8_keymap.find(keycode) != chip8_keymap.end()) {
-                chip8_keybuffer.push_back(chip8_keymap[keycode]);
+                if (event.key.repeat) {
+                    // ignore repeat keys
+                    return;
+                }
+                // look up the chip-8 key
+                uint8_t chip8_key = chip8_keymap[keycode];
+
+                if (event.type == SDL_KEYDOWN) {
+                    // put the key in the buffer
+                    chip8_keybuffer.push_back(chip8_key);
+                    // report that key is held down
+                    keydown[chip8_key] = true;
+                } else {
+                    // key released
+                    keydown[chip8_key] = false;
+                }
             } else {
                 // TODO: emulator key
             }
         }
     }
+}
+
+// check if key is down
+bool IO_SDL::key_is_down(uint8_t key) {
+    return keydown[key];
 }
 
 // get millisec since SDL_Init called

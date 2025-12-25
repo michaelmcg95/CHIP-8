@@ -20,6 +20,7 @@ class IO_SDL {
         uint32_t get_timestamp();
         bool get_user_quit();
         void handle_events();
+        bool key_is_down(uint8_t key);
 
     private:
         bool user_quit;
@@ -27,4 +28,5 @@ class IO_SDL {
         SDL_Renderer* renderer;
         SDL_Texture* texture;
         std::deque<uint8_t> chip8_keybuffer;
+        bool keydown[16];
 };

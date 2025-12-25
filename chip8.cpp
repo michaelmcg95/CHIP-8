@@ -14,6 +14,9 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
+    // set random seed
+    srand(time(NULL));
+
     // initialize "hardware"
     uint8_t ram[RAM_SIZE];
     uint8_t regs[16];
@@ -188,6 +191,14 @@ int main(int argc, char* argv[]) {
             // ANNN: set index register
             index_reg = imm_addr;
             break;
+        case 0xB:
+            // BNNN: jump with offset
+            pc = imm_addr + regs[0];
+            break;
+        case 0xC:
+            // CXNN: random
+            regs[reg_x] = rand() & instr_byte2;
+            break;
         case 0xD:
             // DXYN: draw sprite
             flipped_bit = 0;
@@ -240,7 +251,22 @@ int main(int argc, char* argv[]) {
             regs[0xF] = flipped_bit;
             wait_next_frame = true;
             break;
-        
+        case 0xE:
+            if (instr_byte2 == 0x9E) {
+                // EX9E skip if key down
+                if (io.key_is_down(regs[reg_x])) {
+                    pc += 2;
+                }
+            } else if (instr_byte2 == 0xA1) {
+                // EXA1 skip if key not down
+                if (io.key_is_down(regs[reg_x]) == false) {
+                    pc += 2;
+                }
+
+            } else {
+                unknown_instruction(instr_byte1, instr_byte2);
+            }
+            break;
         case 0xF:
             switch (instr_byte2) {
             case 0x0A:

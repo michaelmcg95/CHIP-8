@@ -224,12 +224,12 @@ public:
 
     // convert instruction to chip-8 VM code
     void assemble_instruction() {
-        uint8_t imm_val, dest_reg;
+        uint8_t dest_reg;
         uint16_t imm_addr;
         int num_tokens = tokens.size();
         char* dest = NULL;
         char* src = NULL;
-        char* operation = tokens[0];
+        char* op = tokens[0];
         char dummy_token[] = "v0";
         if (num_tokens > 1) {
             dest = tokens[1];
@@ -237,15 +237,15 @@ public:
         if (num_tokens > 2) {
             src = tokens[2];
         }
-        if (strcmp(operation, "clrscr") == 0) {
+        if (strcmp(op, "clrscr") == 0) {
             // 00E0 clear screen
             instr[0] = 0x00;
             instr[1] = 0xE0;
-        } else if (strcmp(operation, "ret") == 0) {
+        } else if (strcmp(op, "ret") == 0) {
             // 00EE return from subroutine call
             instr[0] = 0x00;
             instr[1] = 0xEE;
-        } else if (strcmp(operation, "call") == 0) {
+        } else if (strcmp(op, "call") == 0) {
             // 2NNN call subroutine
             require_tokens(2);
             char* sub_addr = dest;
@@ -259,8 +259,8 @@ public:
             }
             instr[0] = 0x20;
             copy_addr(instr, imm_addr);
-        } else if (strcmp(operation, "jump") == 0) {
-            // 1NNN jump
+        } else if (strcmp(op, "jump") == 0 || strcmp(op, "jo") == 0) {
+            // 1NNN jump and BNNN jump with offset
             require_tokens(2);
             char* jump_target = dest;
             imm_addr = 0;
@@ -271,9 +271,13 @@ public:
                 // jump target is immediate address
                 imm_addr = get_imm_val(jump_target);
             }
-            instr[0] = 0x10;
+            if (strcmp(op, "jo") == 0) {
+                instr[0] = 0xB0;
+            } else {
+                instr[0] = 0x10;
+            }
             copy_addr(instr, imm_addr);
-        } else if (strcmp(operation, "se") == 0) {
+        } else if (strcmp(op, "se") == 0) {
             // skip if equal
             dest_reg = get_register(dest);
             if (is_register(src)) {
@@ -284,7 +288,7 @@ public:
                 instr[0] = 0x30 | dest_reg;
                 instr[1] = get_imm_val(src);
             }
-        } else if (strcmp(operation, "sne") == 0) {
+        } else if (strcmp(op, "sne") == 0) {
             // skip if not equal
             dest_reg = get_register(dest);
             if (is_register(src)) {
@@ -297,7 +301,7 @@ public:
                 instr[1] = get_imm_val(src);
             }
 
-        } else if (strcmp(operation, "set") == 0) {
+        } else if (strcmp(op, "set") == 0) {
             require_tokens(3);
             if (strcmp(dest, "i") == 0) {
                 // ANNN set index register
@@ -319,13 +323,13 @@ public:
                 instr[0] = 0x60 | get_register(dest);
                 instr[1] = get_imm_val(src);
             }
-        } else if (strcmp(operation, "sub") == 0) {
+        } else if (strcmp(op, "sub") == 0) {
             // 8XY5 subtract VY from VX
             insert_regs(0x80, 0x05);
-        } else if (strcmp(operation, "subn") == 0) {
+        } else if (strcmp(op, "subn") == 0) {
             // 8XY7 set VX =  VY - VX (subtract and negate)
             insert_regs(0x80, 0x07);
-        } else if (strcmp(operation, "add") == 0) {
+        } else if (strcmp(op, "add") == 0) {
             require_tokens(3);
             dest_reg = get_register(dest);
             // determine if second operand is reg or immediate
@@ -334,37 +338,40 @@ public:
                 insert_regs(0x80, 0x04);
             } else {
                 // 7XNN add NN to reg X
-                imm_val = get_imm_val(src);
                 instr[0] = 0x70 | dest_reg;
-                instr[1] = imm_val;
+                instr[1] = get_imm_val(src);
             }
-        } else if (strcmp(operation, "or") == 0) {
+        } else if (strcmp(op, "or") == 0) {
             // 8XY1 bitwise OR
             insert_regs(0x80, 0x01);
-        } else if (strcmp(operation, "and") == 0) {
+        } else if (strcmp(op, "and") == 0) {
             // 8XY2 bitwise AND
             insert_regs(0x80, 0x02);
-        } else if (strcmp(operation, "xor") == 0) {
+        } else if (strcmp(op, "xor") == 0) {
             // 8XY3 bitwise xor
             insert_regs(0x80, 0x03);
-        } else if (strcmp(operation, "shr") == 0) {
+        } else if (strcmp(op, "shr") == 0) {
             // 8XY6 shift right
             if (num_tokens == 2) {
                 tokens.push_back(dummy_token);
             }
             insert_regs(0x80, 0x06);
-        } else if (strcmp(operation, "shl") == 0) {
+        } else if (strcmp(op, "shl") == 0) {
             // 8XYE shift left
             if (num_tokens == 2) {
                 tokens.push_back(dummy_token);
             }
             insert_regs(0x80, 0x0E);
-        } else if (strcmp(operation, "getkey") == 0) {
+        } else if (strcmp(op, "rand") == 0) {
+            require_tokens(3);
+            instr[0] = 0xC0 | get_register(dest);
+            instr[1] = get_imm_val(src);
+        } else if (strcmp(op, "getkey") == 0) {
             require_tokens(2);
             dest_reg = get_register(dest);
             instr[0] = 0xF0 | dest_reg;
             instr[1] = 0x0A;
-        } else if (strcmp(operation, "putsprite") == 0) {
+        } else if (strcmp(op, "putsprite") == 0) {
             require_tokens(4);
             uint8_t x, y, n;
             x = get_register(tokens[1]);
@@ -372,6 +379,16 @@ public:
             n = get_imm_val(tokens[3]) & 0x0F;
             instr[0] = 0xD0 | x;
             instr[1] = (y << 4) | n;
+        } else if (strcmp(op, "skipk") == 0) {
+            // EX9E skip if key down
+            require_tokens(2);
+            instr[0] = 0xE0 | get_register(dest);
+            instr[1] = 0x9E;
+        } else if (strcmp(op, "skipnk") == 0) {
+            // EXA1 skip if key not down
+            require_tokens(2);
+            instr[0] = 0xE0 | get_register(dest);
+            instr[1] = 0xA1;
         } else {
             throw Assembler_Error("Unrecognized instruction");
         }
