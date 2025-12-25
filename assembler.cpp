@@ -218,6 +218,13 @@ public:
         instr[1] = byte2 | (reg_y << 4);
     }
 
+    // insert X register number into instruction
+    void insert_reg(uint8_t byte1, uint8_t byte2) {
+        require_tokens(2);
+        instr[0] = byte1 | get_register(tokens[1]);
+        instr[1] = byte2;
+    }
+
     std::string get_error_line() {
         return std::to_string(line_num) + ": " + linecopy;
     }
@@ -315,9 +322,21 @@ public:
                 }
                 instr[0] = 0xA0;
                 copy_addr(instr, imm_addr);
-            }else if (is_register(src)) {
+            } else if (strcmp(dest, "timer") == 0) {
+                // FX15 set delay timer to VX
+                instr[0] = 0xF0 | get_register(src);
+                instr[1] = 0x15;
+            } else if (strcmp(dest, "stimer") == 0) {
+                // FX18 set sound timer to VX
+                instr[0] = 0xF0 | get_register(src);
+                instr[1] = 0x18;
+            } else if (is_register(src)) {
                 // 8XY0 set VX to VY
                 insert_regs(0x80, 0x00);
+            } else if (strcmp(src, "timer") == 0) {
+                // FX07 set VX to value of delay timer
+                instr[0] = 0xF0 | get_register(dest);
+                instr[1] = 0x07;
             } else {
                 // 6XNN set register VX to NN
                 instr[0] = 0x60 | get_register(dest);
@@ -331,14 +350,16 @@ public:
             insert_regs(0x80, 0x07);
         } else if (strcmp(op, "add") == 0) {
             require_tokens(3);
-            dest_reg = get_register(dest);
-            // determine if second operand is reg or immediate
-            if (is_register(src)) {
+            if (strcmp(dest, "i") == 0) {
+                // FX1E add to index register
+                instr[0] = 0xF0 | get_register(src);
+                instr[1] = 0x1E;
+            } else if (is_register(src)) {
                 // 8XY4 add reg Y to reg X
                 insert_regs(0x80, 0x04);
             } else {
                 // 7XNN add NN to reg X
-                instr[0] = 0x70 | dest_reg;
+                instr[0] = 0x70 | get_register(dest);
                 instr[1] = get_imm_val(src);
             }
         } else if (strcmp(op, "or") == 0) {
@@ -367,10 +388,7 @@ public:
             instr[0] = 0xC0 | get_register(dest);
             instr[1] = get_imm_val(src);
         } else if (strcmp(op, "getkey") == 0) {
-            require_tokens(2);
-            dest_reg = get_register(dest);
-            instr[0] = 0xF0 | dest_reg;
-            instr[1] = 0x0A;
+            insert_reg(0xF0, 0x0A);
         } else if (strcmp(op, "putsprite") == 0) {
             require_tokens(4);
             uint8_t x, y, n;
@@ -379,16 +397,28 @@ public:
             n = get_imm_val(tokens[3]) & 0x0F;
             instr[0] = 0xD0 | x;
             instr[1] = (y << 4) | n;
-        } else if (strcmp(op, "skipk") == 0) {
+        } else if (strcmp(op, "sk") == 0) {
             // EX9E skip if key down
-            require_tokens(2);
-            instr[0] = 0xE0 | get_register(dest);
-            instr[1] = 0x9E;
-        } else if (strcmp(op, "skipnk") == 0) {
+            insert_reg(0xF0, 0x9E);
+        } else if (strcmp(op, "snk") == 0) {
             // EXA1 skip if key not down
+            insert_reg(0xF0, 0xA1);
+        } else if (strcmp(op, "font") == 0) {
+            // FX29 set index reg to address of font character
+            insert_reg(0xF0, 0x29);
+        } else if (strcmp(op, "bcd") == 0) {
+            // FX33 Binary coded decimal conversion
+            insert_reg(0xF0, 0x33);
+        } else if (strcmp(op, "store") == 0) {
+            // FX55 Store registers to memory
             require_tokens(2);
-            instr[0] = 0xE0 | get_register(dest);
-            instr[1] = 0xA1;
+            instr[0] = 0xF0 | get_imm_val(tokens[1]);
+            instr[1] = 0x55;
+        } else if (strcmp(op, "load") == 0) {
+            // FX65 Load registers from memory
+            require_tokens(2);
+            instr[0] = 0xF0 | get_imm_val(tokens[1]);
+            instr[1] = 0x65;
         } else {
             throw Assembler_Error("Unrecognized instruction");
         }

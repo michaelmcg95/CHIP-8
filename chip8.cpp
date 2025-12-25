@@ -2,9 +2,10 @@
 #include "io_sdl.h"
 
 void unknown_instruction(uint8_t instr_byte1, uint8_t instr_byte2) {
-    std::cerr.fill(0);
+    std::cerr.fill('0');
     std::cerr << std::hex << "unknown instruction " << std::setw(2)
-        << (int) instr_byte1 << std::setw(2) << (int) instr_byte2 << std::endl;
+        << (int) instr_byte1  << ' ' << std::setw(2) << (int) instr_byte2
+        << '\n';
     exit(1);
 }
 
@@ -28,6 +29,22 @@ int main(int argc, char* argv[]) {
     uint8_t delay_timer = 0;
     uint8_t sound_timer = 0;
 
+    // load font
+    std::ifstream font_file("font", std::ios::binary | std::ios::in);
+    if (! font_file.is_open()) {
+        std::cerr << "Error opening font file\n";
+        return 1;
+    }
+    font_file.seekg(0, std::ios::end);
+    int font_len = static_cast<int>(font_file.tellg());
+    font_file.seekg(0);
+    font_file.read(reinterpret_cast<char*>(ram + FONT_START), font_len);
+    if (font_file.fail()) {
+        std::cerr << "Error reading font file\n";
+        return 1;
+    }
+    font_file.close();
+
     // load from binary file
     std::ifstream prog_file(argv[1], std::ios::binary | std::ios::in);
     if (! prog_file.is_open()) {
@@ -39,13 +56,13 @@ int main(int argc, char* argv[]) {
     prog_file.seekg(0);
     prog_file.read(reinterpret_cast<char*>(ram + PROG_START), prog_len);
     if (prog_file.fail()) {
-        std::cerr << "Error reading file\n";
+        std::cerr << "Error reading " << argv[1] << '\n';
         return 1;
     }
     prog_file.close();
 
-
-    uint8_t width, height, x_coord, y_coord, flipped_bit, key;
+    // variable declarations
+    uint8_t width, height, x_coord, y_coord, flipped_bit, key, char_offset;
     bool wait_next_frame = false;
     bool running = true;
 
@@ -164,15 +181,15 @@ int main(int argc, char* argv[]) {
                 // 8XY5: subtract VY from VX
                 regs[0x0F] = regs[reg_x] > regs[reg_y] ? 1 : 0;
                 regs[reg_x] -= regs[reg_y];
-            } else if (nib == 7) {
-                // 8XY7: set VX = VY - VX
-                regs[0x0F] = regs[reg_y] > regs[reg_x] ? 1 : 0;
-                regs[reg_x] = regs[reg_y] - regs[reg_x];
             } else if (nib == 6) {
                 // 8XY6: shift right
                 // TODO customize implementation
                 regs[0x0F] = regs[reg_x] & 1;
                 regs[reg_x] >>= 1;
+            } else if (nib == 7) {
+                // 8XY7: set VX = VY - VX
+                regs[0x0F] = regs[reg_y] > regs[reg_x] ? 1 : 0;
+                regs[reg_x] = regs[reg_y] - regs[reg_x];
             } else if (nib == 0x0E) {
                 // 8XYE: shift left
                 regs[0x0F] = regs[reg_x] & 0b10000000 ? 1 : 0;
@@ -269,6 +286,10 @@ int main(int argc, char* argv[]) {
             break;
         case 0xF:
             switch (instr_byte2) {
+            case 0x07:
+                // FX07 set VX to value of delay timer
+                regs[reg_x] = delay_timer;
+                break;
             case 0x0A:
                 // FX0A: getkey
                 key = io.get_chip8_key();
@@ -279,6 +300,43 @@ int main(int argc, char* argv[]) {
                 } else {
                     regs[reg_x] = key;
                 }
+                break;
+            case 0x15:
+                // FX15 set delay timer to VX
+                delay_timer = regs[reg_x];
+                break;
+            case 0x18:
+                // TODO implement sound output
+                // FX1 set sound timer to VX
+                sound_timer = regs[reg_x];
+                break;
+            case 0x1E:
+                // FX1E add to index
+                index_reg += regs[reg_x];
+                // check for overflow
+                if (index_reg > 0x0FFF) {
+                    regs[0x0F] = 1; 
+                }
+                break;
+            case 0x29:
+                // FX29 set index to font character
+                char_offset = (regs[reg_x] & 0x0F) * FONT_HEIGHT;
+                index_reg = FONT_START + char_offset;
+                break;
+            case 0x33:
+                // FX33 Binary coded decimal conversion
+                for (int i = 2; i >= 0; --i) {
+                    ram[index_reg + i] = regs[reg_x] % 10;
+                    regs[reg_x] /= 10;
+                }
+                break;
+            case 0x55:
+                // FX55 store registers into memory
+                memcpy(ram + index_reg, regs, reg_x + 1);
+                break;
+            case 0x65:
+                // FX65 load registers from memory
+                memcpy(regs, ram + index_reg, reg_x + 1);
                 break;
             default:
                 unknown_instruction(instr_byte1, instr_byte2);

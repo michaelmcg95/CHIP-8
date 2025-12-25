@@ -103,7 +103,10 @@ void IO_SDL::handle_events() {
 
 // check if key is down
 bool IO_SDL::key_is_down(uint8_t key) {
-    return keydown[key];
+    if (key < 16) {
+        return keydown[key];
+    }
+    return false;
 }
 
 // get millisec since SDL_Init called
